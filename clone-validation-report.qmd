@@ -1,0 +1,899 @@
+---
+title: "Clone Validation Summary"
+subtitle: "Automated summary of EPI2ME Labs `wf-clone-validation` outputs"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+    theme: cosmo
+    fig-width: 9
+    fig-height: 4.5
+    grid:
+      body-width: 1100px
+jupyter: python3
+execute:
+  warning: false
+  echo: true
+---
+
+<!--
+================================================================================
+ clone-validation-report.qmd
+ Automated summary report for EPI2ME Labs wf-clone-validation (v1.8.x).
+
+ RENDER
+ ------
+   # defaults baked into the `parameters` cell below
+   quarto render clone-validation-report.qmd
+
+   # override params on the CLI (Jupyter/papermill style):
+   quarto render clone-validation-report.qmd \
+       -P out_dir:/path/to/output \
+       -P run_title:"Cloning batch 2026-06" \
+       -P expected_identity:99 -P expected_coverage:95
+
+   # or with a params file:
+   quarto render clone-validation-report.qmd --execute-params params.yml
+
+ PYTHON DEPS
+ -----------
+   pip install pandas numpy plotly biopython pysam
+   # pysam is only needed for (a) faidx of the assembly/reference FASTA and
+   # (b) listing variants out of .bcf files. The report degrades gracefully
+   # if it is missing — those sections just note what is unavailable.
+   # IGV.js itself is pulled from a CDN at view time (no install).
+
+ IGV / HOSTING NOTES
+ -------------------
+   IGV.js fetches data at *view* time via HTTP range requests, so the report
+   must be served over HTTP for the browser embeds to work. All asset links are
+   relative (written to ./_assets/igv next to the report), so keep that folder
+   alongside the rendered HTML.
+     * `quarto preview clone-validation-report.qmd`, or
+     * `python -m http.server` from the directory containing the .html
+   file:// will NOT work — range requests are blocked by browsers.
+================================================================================
+-->
+
+```{python}
+#| tags: [parameters]
+# --- Parameters (override at render time with -P key:value) -------------------
+out_dir            = "output"   # wf-clone-validation --out_dir
+run_title          = "Clone Validation Run"
+expected_identity  = 99         # mirror your --expected_identity
+expected_coverage  = 95         # mirror your --expected_coverage
+
+# Optional reference for the second ("reference BAM") IGV view. Leave empty to
+# rely on per-sample `full_reference` from the sample sheet, or to skip it.
+reference_fasta    = ""         # path or URL to the full plasmid reference FASTA
+sample_sheet       = ""         # optional: path to the run's sample_sheet.csv
+
+# Base URL where the IGV assets (BAM/BAI + FASTA/FAI + BED) are hosted, e.g.
+# "https://dxxxx.cloudfront.net/run123". Leave BLANK to use relative paths
+# (then serve the report dir over HTTP). When set, sync the *contents* of
+# ./_assets/igv to that location — the files are stored flat there.
+igv_base_url       = ""
+
+igv_enabled        = True       # master switch for the IGV section
+```
+
+```{python}
+#| label: setup
+#| code-summary: "Imports, helpers, sample discovery"
+import json, re, shutil, subprocess
+from pathlib import Path
+from html import escape
+
+import numpy as np
+import pandas as pd
+
+OUT = Path(out_dir)
+ASSET_DIR = Path("_assets/igv")            # written next to the rendered report
+ASSET_DIR.mkdir(parents=True, exist_ok=True)
+
+# Optional deps -----------------------------------------------------------------
+try:
+    import plotly.express as px
+    import plotly.io as pio
+    pio.templates.default = "plotly_white"
+    HAVE_PLOTLY = True
+except Exception:
+    HAVE_PLOTLY = False
+
+try:
+    import pysam
+    HAVE_PYSAM = True
+except Exception:
+    HAVE_PYSAM = False
+
+
+def find(pattern):
+    """Glob inside the output dir, returning sorted Paths."""
+    return sorted(OUT.glob(pattern))
+
+
+def discover_samples():
+    """Derive sample aliases from the per-sample output filenames."""
+    aliases = set()
+    for pat, suffix in [("*.final.fastq", ".final.fastq"),
+                        ("*.assembly_stats.tsv", ".assembly_stats.tsv"),
+                        ("*.annotations.bed", ".annotations.bed"),
+                        ("*.insert.fasta", ".insert.fasta")]:
+        for p in find(pat):
+            aliases.add(p.name[: -len(suffix)])
+    return sorted(aliases)
+
+
+def per_sample(alias, suffix):
+    """Return the Path for {alias}{suffix} if it exists, else None."""
+    p = OUT / f"{alias}{suffix}"
+    return p if p.exists() else None
+
+
+def asset_url(local_path: Path) -> str:
+    """URL for IGV to request a staged asset.
+    - igv_base_url blank -> relative path (e.g. _assets/igv/x.bam); serve over HTTP.
+    - igv_base_url set    -> <base>/<filename>; sync ./_assets/igv contents there.
+    as_posix() forces forward slashes so relative URLs are valid on Windows too."""
+    if igv_base_url:
+        return igv_base_url.rstrip("/") + "/" + local_path.name
+    return local_path.as_posix()
+
+
+def read_fastq_record(path: Path):
+    """Minimal single-record FASTQ reader -> (seq, phred ndarray). No deps."""
+    with open(path) as fh:
+        lines = [fh.readline().rstrip("\n") for _ in range(4)]
+    seq = lines[1]
+    qual = np.frombuffer(lines[3].encode("ascii"), dtype=np.uint8).astype(int) - 33
+    return seq, qual
+
+
+def read_fastq_seqs(path: Path):
+    """Yield (name, seq) for every record in a FASTQ — handles multi-contig
+    assemblies (one record per contig). No deps."""
+    with open(path) as fh:
+        while True:
+            header = fh.readline()
+            if not header:
+                break
+            seq = fh.readline().rstrip("\n")
+            fh.readline(); fh.readline()        # '+' and quality lines
+            yield header[1:].strip().split()[0], seq
+
+
+def mean_q(phred: np.ndarray) -> float:
+    """Phred mean computed in error space (the correct way to average Q)."""
+    if phred.size == 0:
+        return float("nan")
+    err = np.power(10.0, -phred / 10.0).mean()
+    return float(-10.0 * np.log10(err)) if err > 0 else float("inf")
+
+
+def status_badge(ok: bool, label_ok="PASS", label_no="REVIEW"):
+    color = "#2e7d32" if ok else "#c62828"
+    text = label_ok if ok else label_no
+    return (f'<span style="background:{color};color:#fff;padding:2px 8px;'
+            f'border-radius:10px;font-size:0.8em;font-weight:600">{text}</span>')
+
+
+SAMPLES = discover_samples()
+```
+
+```{python}
+#| label: header
+#| echo: false
+from IPython.display import Markdown, HTML
+n = len(SAMPLES)
+msg = (f"**Run:** {escape(run_title)}  \n"
+       f"**Output directory:** `{escape(str(OUT))}`  \n"
+       f"**Samples detected:** {n}  \n"
+       f"**Expected thresholds:** identity ≥ {expected_identity}%, "
+       f"coverage ≥ {expected_coverage}%")
+Markdown(msg if n else
+         f"{msg}\n\n> ⚠️ No per-sample outputs found under `{OUT}`. "
+         "Check the `out_dir` parameter.")
+```
+
+# Sample status
+
+The headline pass/fail table comes from `sample_status.txt`. When the workflow
+could not assemble a sample, the reason is recorded here.
+
+```{python}
+#| label: sample-status
+#| code-summary: "Parse sample_status.txt"
+status_path = OUT / "sample_status.txt"
+status_df = None
+if status_path.exists():
+    # The file has no guaranteed header; try with-header first, then fall back.
+    try:
+        status_df = pd.read_csv(status_path)
+        if status_df.shape[1] == 1:           # single column => likely no header
+            raise ValueError
+    except Exception:
+        status_df = pd.read_csv(status_path, header=None)
+        status_df.columns = (["sample", "status"][: status_df.shape[1]]
+                             + list(status_df.columns[2:]))
+
+    # Pick the column holding the status text. It is *not* necessarily the last
+    # column: wf-clone-validation writes "Sample,<reason>,Length", so the last
+    # column is the assembly length. Choose the column whose values best match
+    # pass/fail vocabulary instead of assuming a position.
+    status_vocab = re.compile(r"success|complete|pass|fail|error|insufficient|"
+                              r"unable|abort|reason", re.I)
+    text_col = max(status_df.columns,
+                   key=lambda c: status_df[c].astype(str)
+                                          .str.contains(status_vocab).sum())
+    passed = status_df[text_col].astype(str).str.contains(
+        r"success|complete|pass", case=False, regex=True)
+    status_df.insert(0, "result", np.where(passed, "PASS", "REVIEW"))
+    display(status_df)
+else:
+    display(Markdown("> `sample_status.txt` not found."))
+```
+
+```{python}
+#| label: status-summary
+#| echo: false
+if status_df is not None and "result" in status_df:
+    n_pass = int((status_df["result"] == "PASS").sum())
+    n_tot = len(status_df)
+    display(HTML(f'<p style="font-size:1.1em">{status_badge(n_pass==n_tot)} '
+                 f'&nbsp; {n_pass} / {n_tot} samples assembled successfully.</p>'))
+```
+
+# Read & assembly statistics
+
+Per-sample assembly metrics combine `{{alias}}.assembly_stats.tsv` (fastcat) with
+the per-base quality of the polished assembly in `{{alias}}.final.fastq`. The mean
+quality is computed in error space, matching how Medaka/fastcat report it.
+
+```{python}
+#| label: assembly-stats
+#| code-summary: "Collect assembly length & quality per sample"
+rows = []
+for alias in SAMPLES:
+    rec = {"sample": alias}
+
+    stats = per_sample(alias, ".assembly_stats.tsv")
+    if stats:
+        try:
+            sdf = pd.read_csv(stats, sep="\t")
+            # fastcat columns vary; pull length & quality if present.
+            for cand in ["read_length", "length", "n_bases"]:
+                if cand in sdf.columns:
+                    rec["assembly_length"] = int(sdf[cand].iloc[0]); break
+            for cand in ["mean_quality", "qual", "mean_q"]:
+                if cand in sdf.columns:
+                    rec["fastcat_mean_q"] = round(float(sdf[cand].iloc[0]), 2); break
+        except Exception as e:
+            rec["assembly_stats_error"] = str(e)
+
+    fq = per_sample(alias, ".final.fastq")
+    if fq:
+        try:
+            seq, phred = read_fastq_record(fq)
+            rec.setdefault("assembly_length", len(seq))
+            rec["assembly_mean_q"] = round(mean_q(phred), 2)
+            rec["min_base_q"] = int(phred.min()) if phred.size else None
+        except Exception as e:
+            rec["fastq_error"] = str(e)
+
+    rows.append(rec)
+
+asm = pd.DataFrame(rows).set_index("sample") if rows else pd.DataFrame()
+display(asm)
+```
+
+```{python}
+#| label: assembly-plots
+#| echo: false
+if HAVE_PLOTLY and not asm.empty and "assembly_length" in asm:
+    d = asm.reset_index()
+    fig = px.bar(d, x="sample", y="assembly_length",
+                 title="Final assembly length per sample (bp)",
+                 labels={"assembly_length": "length (bp)"})
+    fig.update_layout(margin=dict(t=50, b=40))
+    display(fig)
+```
+
+```{python}
+#| label: quality-plot
+#| echo: false
+qcol = "assembly_mean_q" if "assembly_mean_q" in asm else (
+       "fastcat_mean_q" if "fastcat_mean_q" in asm else None)
+if HAVE_PLOTLY and not asm.empty and qcol:
+    d = asm.reset_index()
+    fig = px.bar(d, x="sample", y=qcol,
+                 title="Mean assembly quality (Phred) per sample",
+                 labels={qcol: "mean Q"})
+    fig.add_hline(y=40, line_dash="dot", annotation_text="Q40")
+    fig.update_layout(margin=dict(t=50, b=40))
+    display(fig)
+```
+
+```{python}
+#| label: contig-lengths
+#| code-summary: "Per-contig lengths from each *.final.fastq"
+# Each *.final.fastq holds one record per assembled contig. Most plasmid
+# assemblies are a single contig, but a sample can yield several; this shows
+# every contig's length, largest first, grouped by sample.
+contig_rows = []
+for alias in SAMPLES:
+    fq = per_sample(alias, ".final.fastq")
+    if not fq:
+        continue
+    for name, seq in read_fastq_seqs(fq):
+        contig_rows.append({"sample": alias, "contig": name, "length": len(seq)})
+
+if HAVE_PLOTLY and contig_rows:
+    cdf = pd.DataFrame(contig_rows).sort_values(
+        ["sample", "length"], ascending=[True, False])
+    # One y row per contig. Collapse the common single-contig case where the
+    # contig is just named after the sample, else label "sample · contig".
+    cdf["label"] = np.where(cdf["contig"] == cdf["sample"], cdf["sample"],
+                            cdf["sample"] + " · " + cdf["contig"])
+    fig = px.bar(cdf, x="length", y="label", color="sample", orientation="h",
+                 title="Contig length per sample (largest first)",
+                 labels={"length": "length (bp)", "label": "", "sample": "sample"},
+                 text="length")
+    # Keep our (sample, length-descending) order; reversed so the first sample's
+    # largest contig sits at the top.
+    fig.update_yaxes(categoryorder="array", categoryarray=list(cdf["label"]),
+                     autorange="reversed")
+    fig.update_layout(height=max(280, 30 * len(cdf) + 120),
+                      margin=dict(t=50, b=40), showlegend=len(SAMPLES) > 1)
+    display(fig)
+elif contig_rows:
+    display(pd.DataFrame(contig_rows).set_index("sample"))
+```
+
+# Annotations
+
+pLannotate feature annotations are aggregated in `plannotate.json` and also
+written per sample as `{{alias}}.annotations.bed` / `.gbk`. Below is a per-sample
+feature-type summary; the BED/GBK files are linked for onward use (SnapGene, IGV).
+
+```{python}
+#| label: annotations
+#| code-summary: "Summarise plannotate.json"
+plan_path = OUT / "plannotate.json"
+plan = None
+if plan_path.exists():
+    try:
+        plan = json.loads(plan_path.read_text())
+    except Exception as e:
+        display(Markdown(f"> Could not parse `plannotate.json`: {e}"))
+
+def feature_table(obj):
+    """Best-effort normalisation of a pLannotate per-sample structure."""
+    if isinstance(obj, dict):
+        for k in ("annotations", "features", "data", "hits"):
+            if k in obj and isinstance(obj[k], (list, dict)):
+                obj = obj[k]; break
+    try:
+        df = pd.json_normalize(obj)
+        return df
+    except Exception:
+        return pd.DataFrame()
+
+if isinstance(plan, dict):
+    summary = []
+    for alias, payload in plan.items():
+        df = feature_table(payload)
+        n_feat = len(df)
+        type_col = next((c for c in df.columns
+                         if c.lower() in ("type", "feature_type", "kind")), None)
+        types = (df[type_col].value_counts().to_dict()
+                 if type_col else {})
+        summary.append({"sample": alias, "n_features": n_feat,
+                        "feature_types": ", ".join(f"{k}×{v}" for k, v in types.items())})
+    display(pd.DataFrame(summary).set_index("sample"))
+elif plan is not None:
+    display(Markdown("> `plannotate.json` has an unexpected top-level shape; "
+                     "showing a raw preview."))
+    display(Markdown("```json\n" + json.dumps(plan, indent=2)[:1500] + "\n```"))
+else:
+    display(Markdown("> `plannotate.json` not found."))
+```
+
+```{python}
+#| label: annotation-files
+#| echo: false
+items = []
+for alias in SAMPLES:
+    bed = per_sample(alias, ".annotations.bed")
+    gbk = per_sample(alias, ".annotations.gbk")
+    links = []
+    if bed: links.append(f'<a href="{escape(str(bed))}">BED</a>')
+    if gbk: links.append(f'<a href="{escape(str(gbk))}">GBK</a>')
+    if links:
+        items.append(f"<li><b>{escape(alias)}</b>: " + " · ".join(links) + "</li>")
+if items:
+    display(HTML("<p>Downloadable annotations:</p><ul>" + "".join(items) + "</ul>"))
+```
+
+# Insert QC
+
+Relevant only when `--primers` was supplied. The located insert for each sample
+is in `{{alias}}.insert.fasta`. (The cross-sample insert multiple-sequence
+alignment is rendered inside the workflow's own `wf-clone-validation-report.html`;
+it is not emitted as a standalone file to re-embed here.)
+
+```{python}
+#| label: inserts
+#| code-summary: "Insert lengths"
+ins = []
+for alias in SAMPLES:
+    fa = per_sample(alias, ".insert.fasta")
+    if fa:
+        seq = "".join(l.strip() for l in fa.read_text().splitlines()
+                      if not l.startswith(">"))
+        ins.append({"sample": alias, "insert_length_bp": len(seq)})
+if ins:
+    display(pd.DataFrame(ins).set_index("sample"))
+else:
+    display(Markdown("> No `*.insert.fasta` files found "
+                     "(was `--primers` provided?)."))
+```
+
+# Variants vs. reference
+
+Relevant only when `--full_reference` was supplied. `{{alias}}.full_construct.stats`
+is a `bcftools stats` report; `{{alias}}.full_construct.calls.bcf` holds the calls.
+A clean clone typically shows zero variants over the reference.
+
+```{python}
+#| label: variants
+#| code-summary: "Parse bcftools stats (+ optional bcf listing)"
+SN_RE = re.compile(r"^SN\t\d+\t(.+?):\t(\d+)")
+vrows = []
+for alias in SAMPLES:
+    sp = per_sample(alias, ".full_construct.stats")
+    if not sp:
+        continue
+    counts = {}
+    for line in sp.read_text().splitlines():
+        m = SN_RE.match(line)
+        if m:
+            counts[m.group(1)] = int(m.group(2))
+    vrows.append({
+        "sample": alias,
+        "records": counts.get("number of records", 0),
+        "SNPs": counts.get("number of SNPs", 0),
+        "indels": counts.get("number of indels", 0),
+    })
+
+if vrows:
+    vdf = pd.DataFrame(vrows)
+    vdf.insert(1, "clean",
+               np.where(vdf[["SNPs", "indels"]].sum(axis=1) == 0, "✓", "✗"))
+    display(vdf.set_index("sample"))
+else:
+    display(Markdown("> No `*.full_construct.stats` files found "
+                     "(was `--full_reference` provided?)."))
+```
+
+```{python}
+#| label: variant-listing
+#| echo: false
+if vrows and HAVE_PYSAM:
+    listed = []
+    for alias in SAMPLES:
+        bcf = per_sample(alias, ".full_construct.calls.bcf")
+        if not bcf:
+            continue
+        try:
+            vf = pysam.VariantFile(str(bcf))
+            for r in vf.fetch():
+                listed.append({"sample": alias, "chrom": r.chrom, "pos": r.pos,
+                               "ref": r.ref, "alt": ",".join(r.alts or []),
+                               "qual": r.qual})
+        except Exception:
+            pass
+    if listed:
+        display(Markdown("**Called variants:**"))
+        display(pd.DataFrame(listed))
+elif vrows and not HAVE_PYSAM:
+    display(Markdown("> Install `pysam` to list individual variant calls "
+                     "from the `.bcf` files."))
+```
+
+# Genome browser (IGV.js)
+
+A single embedded browser is shared across all samples — pick a sample/view
+from the dropdown (or use Prev/Next) and it reloads in place. This keeps exactly
+one IGV instance alive no matter how many samples the run has. Each sample
+offers its polished assembly with pLannotate features overlaid; when a full
+reference is resolvable, a second view shows the assembly-to-reference
+alignment (`{{alias}}.bam`) in reference coordinates.
+
+The current sample, view, and genomic position are written to the page URL
+(`cv_sample`, `cv_view`, `cv_locus`), so a link or bookmark reopens the report
+on exactly that sample at that zoom/pan. The sample is matched by name, so links
+survive a re-render even if sample ordering changes.
+
+```{python}
+#| label: igv-prep
+#| code-summary: "Stage IGV assets (FASTA/FAI, BAM/BAI, BED)"
+igv_configs = []
+
+def faidx(fasta: Path):
+    """Index a FASTA (.fai). Prefer pysam, fall back to samtools CLI."""
+    if (fasta.with_suffix(fasta.suffix + ".fai")).exists():
+        return True
+    if HAVE_PYSAM:
+        try:
+            pysam.faidx(str(fasta)); return True
+        except Exception:
+            pass
+    try:
+        subprocess.run(["samtools", "faidx", str(fasta)],
+                       check=True, capture_output=True)
+        return True
+    except Exception:
+        return False
+
+def stage(src: Path) -> Path:
+    """Copy a file into ASSET_DIR (flat, alias-prefixed names are unique)."""
+    dst = ASSET_DIR / src.name
+    if not dst.exists():
+        shutil.copy(src, dst)
+    return dst
+
+if igv_enabled:
+    # Resolve per-sample full_reference from the sample sheet if available.
+    ref_map = {}
+    if sample_sheet and Path(sample_sheet).exists():
+        try:
+            ss = pd.read_csv(sample_sheet)
+            if {"alias", "full_reference"}.issubset(ss.columns):
+                ref_map = dict(zip(ss["alias"], ss["full_reference"]))
+        except Exception:
+            pass
+
+    for alias in SAMPLES:
+        cfg = {"alias": alias, "views": []}
+
+        # View 1: assembly as genome + annotations track (always coherent).
+        fq = per_sample(alias, ".final.fastq")
+        if fq:
+            try:
+                seq, _ = read_fastq_record(fq)
+                fa = ASSET_DIR / f"{alias}.assembly.fasta"
+                if not fa.exists():
+                    fa.write_text(f">{alias}\n" +
+                                  "\n".join(seq[i:i+70] for i in range(0, len(seq), 70))
+                                  + "\n")
+                if faidx(fa):
+                    view = {"label": "Assembly + annotations",
+                            "fastaURL": asset_url(fa),
+                            "indexURL": asset_url(fa.with_suffix(".fasta.fai")),
+                            "tracks": []}
+                    bed = per_sample(alias, ".annotations.bed")
+                    if bed:
+                        b = stage(bed)
+                        view["tracks"].append(
+                            {"name": "pLannotate", "url": asset_url(b),
+                             "format": "bed", "displayMode": "EXPANDED"})
+                    # Reads aligned to this assembly, if a {alias}.reads.bam was
+                    # produced (e.g. `minimap2 -ax map-ont {alias}.assembly.fasta
+                    # reads.fastq`). Gives a coverage/pileup view in the same
+                    # assembly coordinates as the annotations. visibilityWindow=-1
+                    # keeps the pileup visible at any zoom (plasmids are small).
+                    reads_bam = per_sample(alias, ".reads.bam")
+                    reads_bai = per_sample(alias, ".reads.bam.bai")
+                    if reads_bam and reads_bai:
+                        rb, rbi = stage(reads_bam), stage(reads_bai)
+                        view["tracks"].append(
+                            {"name": f"{alias} reads", "url": asset_url(rb),
+                             "indexURL": asset_url(rbi), "format": "bam",
+                             "visibilityWindow": -1})
+                        view["label"] = "Assembly + reads + annotations"
+                    cfg["views"].append(view)
+            except Exception:
+                pass
+
+        # View 2: full reference as genome + assembly-vs-reference BAM track.
+        ref = reference_fasta or ref_map.get(alias, "")
+        bam = per_sample(alias, ".bam")
+        bai = per_sample(alias, ".bam.bai")
+        if ref and bam and bai:
+            ref_is_url = str(ref).startswith(("http://", "https://"))
+            if ref_is_url:
+                fasta_url, fai_url = ref, ref + ".fai"
+            else:
+                rp = Path(ref)
+                if rp.exists():
+                    rdst = stage(rp)
+                    faidx(rdst)
+                    fasta_url = asset_url(rdst)
+                    fai_url = asset_url(rdst.with_name(rdst.name + ".fai"))
+                else:
+                    fasta_url = None
+            if fasta_url:
+                b, bi = stage(bam), stage(bai)
+                cfg["views"].append({
+                    "label": "Assembly aligned to reference",
+                    "fastaURL": fasta_url, "indexURL": fai_url,
+                    "tracks": [{"name": f"{alias} alignment",
+                                "url": asset_url(b), "indexURL": asset_url(bi),
+                                "format": "bam"}],
+                })
+
+        if cfg["views"]:
+            igv_configs.append(cfg)
+```
+
+```{python}
+#| label: igv-render
+#| echo: false
+if igv_enabled and igv_configs:
+    # Flatten every (sample, view) into one list backing a single shared
+    # browser. Only one IGV instance is ever alive: selecting a sample tears
+    # the old browser down and rebuilds it, so memory/CPU stay O(1) regardless
+    # of how many samples the run has.
+    views_flat = []
+    for cfg in igv_configs:
+        for v in cfg["views"]:
+            views_flat.append({
+                "sample": cfg["alias"],
+                "label": v["label"],
+                "reference": {"fastaURL": v["fastaURL"], "indexURL": v["indexURL"]},
+                "tracks": v["tracks"],
+            })
+
+    # <optgroup> per sample; option value = index into views_flat.
+    opt_html, i = [], 0
+    while i < len(views_flat):
+        sample = views_flat[i]["sample"]
+        opts = []
+        while i < len(views_flat) and views_flat[i]["sample"] == sample:
+            opts.append(f'<option value="{i}">{escape(views_flat[i]["label"])}</option>')
+            i += 1
+        opt_html.append(f'<optgroup label="{escape(sample)}">' + "".join(opts) + "</optgroup>")
+
+    btn = ("padding:4px 10px;border:1px solid #ccc;border-radius:6px;"
+           "background:#f7f7f7;cursor:pointer")
+    blocks = [
+        # Load IGV as an ES module, not the UMD build. Quarto embeds Plotly's
+        # RequireJS loader, so a UMD <script> tag registers anonymously with AMD
+        # ("Mismatched anonymous define() module") and never sets window.igv. An
+        # ESM import is isolated from RequireJS; we expose it as a global so the
+        # init() poll below picks it up.
+        '<script type="module">'
+        'import igv from "https://cdn.jsdelivr.net/npm/igv@3.0.5/dist/igv.esm.min.js";'
+        ' window.igv = igv;'
+        '</script>',
+        '<div style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;'
+        'margin:.4em 0 .8em">',
+        f'<button id="cv-igv-prev" style="{btn}">&larr; Prev</button>',
+        '<select id="cv-igv-picker" style="padding:4px 8px;border:1px solid #ccc;'
+        f'border-radius:6px;max-width:520px">{"".join(opt_html)}</select>',
+        f'<button id="cv-igv-next" style="{btn}">Next &rarr;</button>',
+        # Opens the current view in a dedicated full-window page (new tab). The
+        # href is filled in by JS (writeState) so Quarto does not try to resolve
+        # it as a static resource at render time.
+        f'<a id="cv-igv-pop" target="_blank" rel="noopener" style="{btn};'
+        'text-decoration:none;color:inherit">&#9974; Full window &#8599;</a>',
+        '<span id="cv-igv-count" style="color:#666;font-size:.85em"></span>',
+        '</div>',
+        '<div id="cv-igv" style="border:1px solid #ddd;border-radius:6px;'
+        'min-height:560px"></div>',
+        '<script>',
+        '(function(){',
+        '  const CV_VIEWS = ' + json.dumps(views_flat) + ';',
+        '  const el = document.getElementById("cv-igv");',
+        '  const picker = document.getElementById("cv-igv-picker");',
+        '  const countEl = document.getElementById("cv-igv-count");',
+        '  let current = -1, browser = null, loading = false, locusTimer = null;',
+        '',
+        '  // --- URL state (cv_sample / cv_view / cv_locus) ----------------------',
+        '  function writeState(i, locus){',
+        '    const v = CV_VIEWS[i];',
+        '    let off = 0, k = i;',                       # view offset within its sample
+        '    while (k > 0 && CV_VIEWS[k-1].sample === v.sample){ k--; off++; }',
+        '    const p = new URLSearchParams(window.location.search);',
+        '    p.set("cv_sample", v.sample); p.set("cv_view", String(off));',
+        '    if (locus){ p.set("cv_locus", locus); } else { p.delete("cv_locus"); }',
+        '    history.replaceState(null, "", window.location.pathname + "?" +',
+        '      p.toString() + window.location.hash);',
+        '    const pop = document.getElementById("cv-igv-pop");',          # full-window link
+        '    if (pop){ pop.href = "clone-validation-igv.html?view=" + i +',
+        '      (locus ? "&cv_locus=" + encodeURIComponent(locus) : ""); }',
+        '  }',
+        '  function startState(){',
+        '    const p = new URLSearchParams(window.location.search);',
+        '    const s = p.get("cv_sample");',
+        '    if (!s) return {idx: 0, locus: null};',
+        '    const first = CV_VIEWS.findIndex(function(v){ return v.sample === s; });',
+        '    if (first < 0) return {idx: 0, locus: null};',
+        '    let off = parseInt(p.get("cv_view") || "0", 10);',
+        '    if (isNaN(off) || off < 0) off = 0;',
+        '    let idx = first + off;',
+        '    if (idx >= CV_VIEWS.length || CV_VIEWS[idx].sample !== s) idx = first;',
+        '    return {idx: idx, locus: p.get("cv_locus")};',
+        '  }',
+        '',
+        '  // --- robust current-locus read (varies across igv.js versions) -------',
+        '  function getLocus(b){',
+        '    try { if (typeof b.currentLoci === "function"){',
+        '      const l = b.currentLoci();',
+        '      if (Array.isArray(l)) return l.join(" ");',
+        '      if (l) return String(l); } } catch(e){}',
+        '    return null;',
+        '  }',
+        '  function locusFromPayload(payload){',
+        '    if (!payload) return null;',
+        '    const frames = Array.isArray(payload) ? payload : [payload];',
+        '    const parts = frames.map(function(f){',
+        '      if (f && typeof f.getLocusString === "function") return f.getLocusString();',
+        '      if (f && f.chr != null && f.start != null && f.end != null)',
+        '        return f.chr + ":" + (Math.floor(f.start)+1) + "-" + Math.ceil(f.end);',
+        '      return null;',
+        '    }).filter(Boolean);',
+        '    return parts.length ? parts.join(" ") : null;',
+        '  }',
+        '  function attachLocus(b){',
+        '    b.on("locuschange", function(payload){',
+        '      if (locusTimer) clearTimeout(locusTimer);',
+        '      locusTimer = setTimeout(function(){',           # debounce pan/zoom
+        '        const loc = getLocus(b) || locusFromPayload(payload);',
+        '        if (loc && !loading) writeState(current, loc);',
+        '      }, 300);',
+        '    });',
+        '  }',
+        '',
+        '  // --- render one (sample, view) into the single shared browser --------',
+        '  function render(i, locus){',
+        '    if (i < 0 || i >= CV_VIEWS.length || loading) return;',
+        '    loading = true;',
+        '    const cfg = CV_VIEWS[i];',
+        '    if (browser){ igv.removeBrowser(browser); browser = null; }',
+        '    el.innerHTML = "";',
+        '    const opts = {reference: cfg.reference, tracks: cfg.tracks};',
+        '    if (locus){ opts.locus = locus; }',           # only valid when sample matches
+        '    igv.createBrowser(el, opts).then(function(b){',
+        '      browser = b; current = i;',
+        '      picker.value = String(i);',
+        '      countEl.textContent = cfg.sample + " \\u2014 view " + (i+1) +',
+        '        " of " + CV_VIEWS.length;',
+        '      attachLocus(b);',
+        '      writeState(i, locus || getLocus(b));',
+        '      loading = false;',
+        '    }).catch(function(e){ loading = false;',
+        '      el.innerHTML = "<p style=\\"color:#c62828;padding:1em\\">IGV failed'
+        ' to load: " + e + "</p>"; });',
+        '  }',
+        '',
+        '  picker.addEventListener("change", function(e){',
+        '    render(parseInt(e.target.value,10), null); });',
+        '  document.getElementById("cv-igv-prev").addEventListener("click",',
+        '    function(){ render(current-1, null); });',
+        '  document.getElementById("cv-igv-next").addEventListener("click",',
+        '    function(){ render(current+1, null); });',
+        '  function init(){ if (typeof igv === "undefined"){ return setTimeout(init, 50); }',
+        '    const st = startState(); render(st.idx, st.locus); }',
+        '  if (document.readyState !== "loading") init();',
+        '  else document.addEventListener("DOMContentLoaded", init);',
+        '})();',
+        '</script>',
+    ]
+    display(HTML("\n".join(blocks)))
+
+    # Also write a standalone, full-window IGV page next to the report. The
+    # report's "Full window" link opens it in a new tab (?view=<i>&cv_locus=...).
+    # It reuses the same flattened views + asset URLs, just laid out to fill the
+    # viewport, and lives at the report root so the relative _assets/igv URLs
+    # resolve exactly as they do in the report.
+    popout = ("""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IGV — clone validation</title>
+<style>
+  html, body { margin:0; height:100%; font-family: system-ui, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  #bar { flex:0 0 auto; display:flex; gap:.5em; align-items:center;
+         flex-wrap:wrap; padding:8px 10px; border-bottom:1px solid #ddd;
+         background:#fafafa; }
+  #bar select { padding:4px 8px; border:1px solid #ccc; border-radius:6px;
+                max-width:520px; }
+  #bar button { padding:4px 10px; border:1px solid #ccc; border-radius:6px;
+                background:#f7f7f7; cursor:pointer; }
+  #cv-count { color:#666; font-size:.85em; }
+  #cv-igv { flex:1 1 auto; min-height:0; }
+</style></head><body>
+<div id="bar">
+  <button id="cv-prev">&larr; Prev</button>
+  <select id="cv-picker">__OPTIONS__</select>
+  <button id="cv-next">Next &rarr;</button>
+  <span id="cv-count"></span>
+</div>
+<div id="cv-igv"></div>
+<script type="module">
+import igv from "https://cdn.jsdelivr.net/npm/igv@3.0.5/dist/igv.esm.min.js";
+window.igv = igv;
+</script>
+<script>
+(function(){
+  const CV_VIEWS = __VIEWS__;
+  const el = document.getElementById("cv-igv");
+  const picker = document.getElementById("cv-picker");
+  const countEl = document.getElementById("cv-count");
+  let browser = null, current = -1, loading = false, locusTimer = null;
+  const params = new URLSearchParams(window.location.search);
+  let startIdx = parseInt(params.get("view") || "0", 10);
+  if (isNaN(startIdx) || startIdx < 0 || startIdx >= CV_VIEWS.length) startIdx = 0;
+  const startLocus = params.get("cv_locus");
+  function setURL(i, locus){
+    const p = new URLSearchParams(window.location.search);
+    p.set("view", String(i));
+    if (locus){ p.set("cv_locus", locus); } else { p.delete("cv_locus"); }
+    history.replaceState(null, "", window.location.pathname + "?" + p.toString());
+  }
+  function getLocus(b){
+    try { if (typeof b.currentLoci === "function"){ const l = b.currentLoci();
+      if (Array.isArray(l)) return l.join(" ");
+      if (l) return String(l); } } catch(e){}
+    return null;
+  }
+  function render(i, locus){
+    if (i < 0 || i >= CV_VIEWS.length || loading) return;
+    loading = true;
+    const cfg = CV_VIEWS[i];
+    if (browser){ igv.removeBrowser(browser); browser = null; }
+    el.innerHTML = "";
+    const opts = {reference: cfg.reference, tracks: cfg.tracks};
+    if (locus){ opts.locus = locus; }
+    igv.createBrowser(el, opts).then(function(b){
+      browser = b; current = i; picker.value = String(i);
+      document.title = cfg.sample + " — " + cfg.label;
+      countEl.textContent = cfg.sample + " — " + cfg.label +
+        " (" + (i+1) + " of " + CV_VIEWS.length + ")";
+      b.on("locuschange", function(){
+        if (locusTimer) clearTimeout(locusTimer);
+        locusTimer = setTimeout(function(){
+          const loc = getLocus(b);
+          if (loc && !loading) setURL(current, loc);
+        }, 300);
+      });
+      setURL(i, locus || getLocus(b));
+      loading = false;
+    }).catch(function(e){ loading = false;
+      el.innerHTML = '<p style="color:#c62828;padding:1em">IGV failed to load: ' + e + '</p>'; });
+  }
+  picker.addEventListener("change", function(e){ render(parseInt(e.target.value,10), null); });
+  document.getElementById("cv-prev").addEventListener("click", function(){ render(current-1, null); });
+  document.getElementById("cv-next").addEventListener("click", function(){ render(current+1, null); });
+  function init(){ if (typeof igv === "undefined"){ return setTimeout(init, 50); }
+    render(startIdx, startLocus); }
+  if (document.readyState !== "loading") init();
+  else document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body></html>
+""").replace("__OPTIONS__", "".join(opt_html)).replace("__VIEWS__", json.dumps(views_flat))
+    Path("clone-validation-igv.html").write_text(popout)
+elif igv_enabled:
+    display(Markdown("> No IGV-renderable assets were staged. The assembly "
+                     "FASTQ (and, for the reference view, a `reference_fasta`/"
+                     "sample-sheet `full_reference` plus `{alias}.bam`) are "
+                     "needed."))
+```
+
+---
+
+::: {.callout-note collapse="true"}
+## About this report
+Generated from EPI2ME Labs `wf-clone-validation` outputs. The workflow also
+produces its own `wf-clone-validation-report.html`; this Quarto report is a
+customisable, aggregatable alternative with embedded IGV.js. Sections degrade
+gracefully when optional inputs (primers, full/insert/host references) were not
+used. IGV data is fetched at view time, so keep the `_assets/igv` directory
+alongside the HTML and serve over HTTP.
+:::

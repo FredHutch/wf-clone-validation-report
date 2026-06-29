@@ -216,3 +216,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- wf-clone-validation-report project ---
+.venv/
+_assets/
+*.html
+clone-validation-report_files/
+.quarto/
+test-output/
+work/
+.nextflow*
+.DS_Store
