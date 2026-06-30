@@ -1,0 +1,5 @@
+Sample,Assembly completed / failed reason,Length
+sample01,Failed due to insufficient reads,N/A
+sample02,Completed successfully,3036
+sample03,Completed successfully,3096
+sample04,Completed successfully,3097

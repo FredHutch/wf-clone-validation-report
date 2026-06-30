@@ -1,0 +1,12 @@
+sample02	765	1596	csgG	-
+sample02	1659	1778	rhaB promoter	-
+sample02	1874	1965	cat promoter	+
+sample02	1965	2781	KanR	+
+sample02	2908	554	CloDF13 ori	+
+sample02	687	735	T7 terminator	-
+sample02	1995	2781	kanMX	+
+sample02	1842	1874	tonB terminator	+
+sample02	560	590	T3Te terminator	-
+sample02	2906	3009	RNAI	-
+sample02	2787	2884	CloDF13 ori	+
+sample02	1884	1966	PDK intron	+

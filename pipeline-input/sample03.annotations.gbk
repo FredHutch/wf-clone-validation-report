@@ -1,0 +1,160 @@
+LOCUS       plasmid                 3096 bp    DNA     circular SYN 27-JUN-2026
+DEFINITION  .
+ACCESSION   .
+VERSION     .
+KEYWORDS    .
+SOURCE      .
+  ORGANISM  .
+            .
+COMMENT     Annotated with pLannotate v1.2.2
+FEATURES             Location/Qualifiers
+     CDS             complement(929..1819)
+                     /note="pLannotate"
+                     /label="TXL_EISFE"
+                     /database="swissprot"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="CDS"
+     promoter        complement(1883..2001)
+                     /note="pLannotate"
+                     /label="rhaB promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+     promoter        2098..2188
+                     /note="pLannotate"
+                     /label="cat promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+     CDS             2189..3004
+                     /note="pLannotate"
+                     /label="KanR"
+                     /database="snapgene"
+                     /identity="99.4"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="CDS"
+     rep_origin      36..717
+                     /note="pLannotate"
+                     /label="CloDF13 ori (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="92.3"
+                     /fragment="True"
+                     /other="rep_origin"
+     terminator      complement(851..898)
+                     /note="pLannotate"
+                     /label="T7 terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     gene            2219..3004
+                     /note="pLannotate"
+                     /label="kanMX (fragment)"
+                     /database="snapgene"
+                     /identity="99.2"
+                     /match_length="57.9"
+                     /fragment="True"
+                     /other="gene"
+     terminator      2066..2097
+                     /note="pLannotate"
+                     /label="tonB terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     terminator      complement(724..753)
+                     /note="pLannotate"
+                     /label="T3Te terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     ncRNA           complement(34..136)
+                     /note="pLannotate"
+                     /label="RNAI"
+                     /database="Rfam"
+                     /identity="100.0"
+                     /match_length="101.0"
+                     /fragment="False"
+                     /other="ncRNA"
+     rep_origin      join(3011..3096,1..11)
+                     /note="pLannotate"
+                     /label="CloDF13 ori (fragment)"
+                     /database="snapgene"
+                     /identity="99.0"
+                     /match_length="13.3"
+                     /fragment="True"
+                     /other="rep_origin"
+     intron          2108..2189
+                     /note="pLannotate"
+                     /label="PDK intron (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="5.1"
+                     /fragment="True"
+                     /other="intron"
+ORIGIN
+        1 cgaaggttaa gcagttcccc aactgactta accttcgaaa aaaccacctg gggaggtggt
+       61 ttgatcgaag gttaagtcag ttggggaact gcttaaccgt ggtaactggc tttcgcagag
+      121 cacagcaacc aaatctgtcc ttccagtgta gccggacttt ggcgcacact tcaagagcaa
+      181 ccgcgtgttt agctaaacaa atcctctgcg aactcccagt taccaatggc tgctgccagt
+      241 ggcgttttac cgtgcttttc cgggttggac tcaagtgaac agttaccgga taaggcgcag
+      301 cagtcgggct gaacggggag ttcttgctta cagcccagct tggagcgaac gacctacacc
+      361 gagccgagat accagtgtgt gagctatgag aaagcgccac acttcccgta agggagaaag
+      421 gcggaacagg tatccggtaa acggcagggt cggaacagga gagcgcaaga gggagcgacc
+      481 cgccggaaac ggtggggatc tttaagtcct gtcgggtttc gcccgtactg tcagattcat
+      541 ggttgagcct cacggctccc acagatgcac cggaaaagcg tctgtttatg tgaactctgg
+      601 caggagggcg gagcctatgg aaaaacgcca ccggcgcggc cctgctgttt tgcctcacat
+      661 gttagtcccc tgcttatcca cggaatctgt gggtaacttt gtatgtgtcc gcagcgcgga
+      721 tcccgaagaa aggcccaccc gtgaaggtga gccagtgagt tgattgcagt ccagttacgc
+      781 tggagtctga ggctcgtcct gaatgatatc aagcttgaat tcgttacccg gatatagttc
+      841 ctcctttcag caaaaaaccc ctcaagaccc gtttagaggc cccaaggggt tatgctagtt
+      901 attgctcagc ggtggctgct gctcattatc cgacaacttc cagaatccac ttgtcttcgc
+      961 gtttatccag acaatacaca ttggtcgccg ggccgtcatc atagcacaga ccagaacgcg
+     1021 tgaagtattt gttcataaag gtcacgacat caccatggcg cagcggcagg ctcttattaa
+     1081 tggcccaacg ctgtttcggg ttgtcggtgc cttgatcgaa gtagataccg ccctggtcag
+     1141 agctatacgc gtattcataa ccagaataca tcgtattcag ggttttgatg cgaaaaccgc
+     1201 cccaatcttc gtacagcacg aacttaaaca gtttactgtg acccagcgtg gccgccggcc
+     1261 aagatttacg gctaaccacg gtcatatatt ccttgcgttc agcatgtttg atacgaattt
+     1321 cggtcttgcc caggataatc tggcgaccaa cgataatttt tgcacgggag gtgatcactt
+     1381 gcggaatact ctgcgtaccg ccaatcgggg taacttcatc gatcaggtac atatattcaa
+     1441 tgtcagcacc gccgacatct gcgttcagct gccagcgcgt gaacttcgag gtcggcggga
+     1501 tcgtaatggt gtgttcaatc acttttgatt cgtagacttc cgtttcggtc atcgaaactt
+     1561 gtgattcttc gtggctatgc gaatatgaaa cttccacgga gccgatttca aaggcgtcac
+     1621 ccgtggagat ggtactgcca atagaatgcg tcgcggtgac cgtacgggtt tcgctattaa
+     1681 cgttcttcat gcctttcgtg atggtaattt tttgatccac ggaggtacta ccacgatttt
+     1741 catacacata accttccttc cacacagcaa ccacatcaac ttcgatttgt tcataacctt
+     1801 cagcagcctt cgcactcata tgtatatctc cttcttatag ttaaacaaaa ttatttctag
+     1861 agggaaaccg ttgtggtctc cctacgacca gtctaaaaag cgcctgaatt cgcgaccttc
+     1921 tcgttactga caggaaaatg ggccattggc aaccagggaa agatgaacgt gatgatgttc
+     1981 acaatttgct gaattgtggt ggacgaattc tctagatatc gctcaatact gaccatttaa
+     2041 atcatacctg acctccatag cagaaagtca aaagcctccg accggaggct tttgacttga
+     2101 tcggcacgta agaggttcca actttcacca taatgaaata agatcactac cgggcgtatt
+     2161 ttttgagtta tcgagatttt caggagctat gagccatatt caacgggaaa cgtcttgctc
+     2221 gaggccgcga ttaaattcca acatggatgc tgatttatat gggtataaat gggctcgcga
+     2281 taatgtcggg caatcaggtg cgacaatcta tcgattgtat gggaagcccg atgcgccaga
+     2341 gttgtttctg aaacatggca aaggtagcgt tgccaatgat gttacagatg agatggtcag
+     2401 gctaaactgg ctgacggaat ttatgcctct tccgaccatc aagcatttta tccgtactcc
+     2461 tgatgatgca tggttactca ccactgcgat cccagggaaa acagcattcc aggtattaga
+     2521 agaatatcct gattcaggtg aaaatattgt tgatgcgctg gcagtgttcc tgcgccggtt
+     2581 gcattcgatt cctgtttgta attgtccttt taacggcgat cgcgtatttc gtctcgctca
+     2641 ggcgcaatca cgaatgaata acggtttggt tggtgcgagt gattttgatg acgagcgtaa
+     2701 tggctggcct gttgaacaag tctggaaaga aatgcataag cttttgccat tctcaccgga
+     2761 ttcagtcgtc actcatggtg atttctcact tgataacctt atttttgacg aggggaaatt
+     2821 aataggttgt attgatgttg gacgagtcgg aatcgcagac cgataccagg atcttgccat
+     2881 cctatggaac tgcctcggtg agttttctcc ttcattacag aaacggcttt ttcaaaaata
+     2941 tggtattgat aatcctgata tgaataaatt gcagtttcac ttgatgctcg atgagttttt
+     3001 ctaagctagc gatcaaagga tcttcttgag atcctttttt ctgcgcgtaa tcttttgccc
+     3061 tgtaaacgaa aaaaccacct ggggaggtgg tttgat
+//

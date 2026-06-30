@@ -1,0 +1,5 @@
+barcode,alias,approx_size,full_reference
+barcode01,sample01,3000,/Users/sminot/Documents/GitHub/wf-clone-validation-report/test-output/refs/ref2.full.fasta
+barcode02,sample02,3000,/Users/sminot/Documents/GitHub/wf-clone-validation-report/test-output/refs/ref2.full.fasta
+barcode03,sample03,3000,/Users/sminot/Documents/GitHub/wf-clone-validation-report/test-output/refs/ref1.full.fasta
+barcode04,sample04,3000,/Users/sminot/Documents/GitHub/wf-clone-validation-report/test-output/refs/ref1.full.fasta

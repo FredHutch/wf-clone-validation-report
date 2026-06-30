@@ -1,0 +1,159 @@
+LOCUS       plasmid                 3036 bp    DNA     circular SYN 27-JUN-2026
+DEFINITION  .
+ACCESSION   .
+VERSION     .
+KEYWORDS    .
+SOURCE      .
+  ORGANISM  .
+            .
+COMMENT     Annotated with pLannotate v1.2.2
+FEATURES             Location/Qualifiers
+     CDS             complement(766..1596)
+                     /note="pLannotate"
+                     /label="csgG"
+                     /database="swissprot"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="CDS"
+     promoter        complement(1660..1778)
+                     /note="pLannotate"
+                     /label="rhaB promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+     promoter        1875..1965
+                     /note="pLannotate"
+                     /label="cat promoter"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="promoter"
+     CDS             1966..2781
+                     /note="pLannotate"
+                     /label="KanR"
+                     /database="snapgene"
+                     /identity="99.4"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="CDS"
+     rep_origin      join(2909..3036,1..554)
+                     /note="pLannotate"
+                     /label="CloDF13 ori (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="92.3"
+                     /fragment="True"
+                     /other="rep_origin"
+     terminator      complement(688..735)
+                     /note="pLannotate"
+                     /label="T7 terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     gene            1996..2781
+                     /note="pLannotate"
+                     /label="kanMX (fragment)"
+                     /database="snapgene"
+                     /identity="99.2"
+                     /match_length="57.9"
+                     /fragment="True"
+                     /other="gene"
+     terminator      1843..1874
+                     /note="pLannotate"
+                     /label="tonB terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     terminator      complement(561..590)
+                     /note="pLannotate"
+                     /label="T3Te terminator"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="100.0"
+                     /fragment="False"
+                     /other="terminator"
+     ncRNA           complement(2907..3009)
+                     /note="pLannotate"
+                     /label="RNAI"
+                     /database="Rfam"
+                     /identity="100.0"
+                     /match_length="101.0"
+                     /fragment="False"
+                     /other="ncRNA"
+     rep_origin      2788..2884
+                     /note="pLannotate"
+                     /label="CloDF13 ori (fragment)"
+                     /database="snapgene"
+                     /identity="99.0"
+                     /match_length="13.3"
+                     /fragment="True"
+                     /other="rep_origin"
+     intron          1885..1966
+                     /note="pLannotate"
+                     /label="PDK intron (fragment)"
+                     /database="snapgene"
+                     /identity="100.0"
+                     /match_length="5.1"
+                     /fragment="True"
+                     /other="intron"
+ORIGIN
+        1 gcacacttca agagcaaccg cgtgtttagc taaacaaatc ctctgcgaac tcccagttac
+       61 caatggctgc tgccagtggc gttttaccgt gcttttccgg gttggactca agtgaacagt
+      121 taccggataa ggcgcagcag tcgggctgaa cggggagttc ttgcttacag cccagcttgg
+      181 agcgaacgac ctacaccgag ccgagatacc agtgtgtgag ctatgagaaa gcgccacact
+      241 tcccgtaagg gagaaaggcg gaacaggtat ccggtaaacg gcagggtcgg aacaggagag
+      301 cgcaagaggg agcgacccgc cggaaacggt ggggatcttt aagtcctgtc gggtttcgcc
+      361 cgtactgtca gattcatggt tgagcctcac ggctcccaca gatgcaccgg aaaagcgtct
+      421 gtttatgtga actctggcag gagggcggag cctatggaaa aacgccaccg gcgcggccct
+      481 gctgttttgc ctcacatgtt agtcccctgc ttatccacgg aatctgtggg taactttgta
+      541 tgtgtccgca gcgcggatcc cgaagaaagg cccacccgtg aaggtgagcc agtgagttga
+      601 ttgcagtcca gttacgctgg agtctgaggc tcgtcctgaa tgatatcaag cttgaattcg
+      661 ttacccggat atagttcctc ctttcagcaa aaaacccctc aagacccgtt tagaggcccc
+      721 aaggggttat gctagttatt gctcagcggt ggctgctgct cattaggatt ctggtggaac
+      781 actcatgtgg cggtatttca ccagaatgtc attttgacgt tcggctttgt tctgcagatc
+      841 ccacagacca cggtcgatgc catcattgat caggaaaata acacccgttt caatcgccga
+      901 catcagacac agcatcaccg gttcgtttga ggtgtaaccg acttcgcctt ccagcaggcg
+      961 ttgataatca atgaaacgaa aaacaccagc ctgcacttcg taagacagga tcgttttgct
+     1021 ggtattcaca gagctcagaa tttcgccggt gctgacatta accacgcgca ggttaactgc
+     1081 gatctggtcc agttggtact gggtatcagc accaatgcca aaataacgtg cgcccacacc
+     1141 gcccgatttg acgtttgatt cgtaaccgat gatagagcct tcaaccatga tgtttgcggc
+     1201 ggtcaggctt tgcagcggaa tacgattgtt aatggccacg gtaccgtttt cctgagctgc
+     1261 gcggataatt ttacgttcat tcagcaggtt ttgcaggccc tggcgttcca gcggaatgaa
+     1321 ccaacgggaa tctttcagtg ccgtgaccag catagcggtt gcactctgcg gaacggccgt
+     1381 ggagaaatta ctcgccgggt acggtttaaa ttgaccggtt tcgtcctgga tgttatagac
+     1441 gctaacaaaa attttgcccg tcggagccgg cagatgggtc agatctttat aagactgtgc
+     1501 acgcggcatc agggtcggac gtgccgcttc tttcggcggt gcggtcagac aaccactcag
+     1561 cagcatcacc gcgaccagca gaaacagacg ctgcatatgt atatctcctt cttatagtta
+     1621 aacaaaatta tttctagagg gaaaccgttg tggtctccct acgaccagtc taaaaagcgc
+     1681 ctgaattcgc gaccttctcg ttactgacag gaaaatgggc cattggcaac cagggaaaga
+     1741 tgaacgtgat gatgttcaca atttgctgaa ttgtggtgga cgaattctct agatatcgct
+     1801 caatactgac catttaaatc atacctgacc tccatagcag aaagtcaaaa gcctccgacc
+     1861 ggaggctttt gacttgatcg gcacgtaaga ggttccaact ttcaccataa tgaaataaga
+     1921 tcactaccgg gcgtattttt tgagttatcg agattttcag gagctatgag ccatattcaa
+     1981 cgggaaacgt cttgctcgag gccgcgatta aattccaaca tggatgctga tttatatggg
+     2041 tataaatggg ctcgcgataa tgtcgggcaa tcaggtgcga caatctatcg attgtatggg
+     2101 aagcccgatg cgccagagtt gtttctgaaa catggcaaag gtagcgttgc caatgatgtt
+     2161 acagatgaga tggtcaggct aaactggctg acggaattta tgcctcttcc gaccatcaag
+     2221 cattttatcc gtactcctga tgatgcatgg ttactcacca ctgcgatccc agggaaaaca
+     2281 gcattccagg tattagaaga atatcctgat tcaggtgaaa atattgttga tgcgctggca
+     2341 gtgttcctgc gccggttgca ttcgattcct gtttgtaatt gtccttttaa cggcgatcgc
+     2401 gtatttcgtc tcgctcaggc gcaatcacga atgaataacg gtttggttgg tgcgagtgat
+     2461 tttgatgacg agcgtaatgg ctggcctgtt gaacaagtct ggaaagaaat gcataagctt
+     2521 ttgccattct caccggattc agtcgtcact catggtgatt tctcacttga taaccttatt
+     2581 tttgacgagg ggaaattaat aggttgtatt gatgttggac gagtcggaat cgcagaccga
+     2641 taccaggatc ttgccatcct atggaactgc ctcggtgagt tttctccttc attacagaaa
+     2701 cggctttttc aaaaatatgg tattgataat cctgatatga ataaattgca gtttcacttg
+     2761 atgctcgatg agtttttcta agctagcgat caaaggatct tcttgagatc cttttttctg
+     2821 cgcgtaatct tttgccctgt aaacgaaaaa accacctggg gaggtggttt gatcgaaggt
+     2881 taagcagttc cccaactgac ttaaccttcg aaaaaaccac ctggggaggt ggtttgatcg
+     2941 aaggttaagt cagttgggga actgcttaac cgtggtaact ggctttcgca gagcacagca
+     3001 accaaatctg tccttccagt gtagccggac tttggc
+//

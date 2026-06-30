@@ -1,0 +1,12 @@
+sample03	928	1819	TXL_EISFE	-
+sample03	1882	2001	rhaB promoter	-
+sample03	2097	2188	cat promoter	+
+sample03	2188	3004	KanR	+
+sample03	35	717	CloDF13 ori	+
+sample03	850	898	T7 terminator	-
+sample03	2218	3004	kanMX	+
+sample03	2065	2097	tonB terminator	+
+sample03	723	753	T3Te terminator	-
+sample03	33	136	RNAI	-
+sample03	3010	11	CloDF13 ori	+
+sample03	2107	2189	PDK intron	+

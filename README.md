@@ -11,6 +11,8 @@ genome browsers embedded.
 |------|---------|
 | `clone-validation-report.qmd` | The report template (Python/Jupyter engine). |
 | `render_report.py` | Headless wrapper around `quarto render`. |
+| `main.nf` / `nextflow.config` | Nextflow wrapper that runs the builder in a container (see [Running via Nextflow](#running-via-nextflow)). |
+| `bin/run_report.sh` | Installs the builder's dependencies at runtime, then renders (used by `main.nf`). |
 | `README.md` | This file. |
 
 The report covers: the sample pass/fail table (`sample_status.txt`), assembly
@@ -58,6 +60,45 @@ That produces `clone-validation-report.html` next to the template, plus an
 >
 > The tables and plots render fine if you just double-click the HTML; only the
 > IGV panels need the HTTP server.
+
+## Running via Nextflow
+
+`main.nf` wraps the report builder so you don't have to install Quarto or the
+Python stack yourself: it runs in a bare public container (`python:3.12-slim` by
+default) and installs everything it needs **at runtime** (see `bin/run_report.sh`
+— Quarto, pandas, numpy, plotly, biopython, pysam, jupyter, papermill). Only
+Nextflow and a container engine (Docker) are required on the host.
+
+```bash
+nextflow run main.nf --outputs ./output --outdir results
+```
+
+The rendered `clone-validation-report.html`, the standalone `clone-validation-igv.html`,
+and the `_assets/` folder are published to **`--outdir`** (`results/` by default).
+Serve that directory over HTTP to view the IGV embeds:
+
+```bash
+python -m http.server 8000 --directory results
+# then open http://localhost:8000/clone-validation-report.html
+```
+
+Parameters (defaults in `nextflow.config`, `params` scope):
+
+| Parameter | Default | Purpose |
+|-----------|---------|---------|
+| `--outputs` | _(required)_ | Folder of wf-clone-validation outputs to summarise. |
+| `--outdir` | `results` | Where the report is published. |
+| `--sample_sheet` | _none_ | `sample_sheet.csv`; resolves per-sample `full_reference` for the reference IGV view. |
+| `--reference_fasta` | _none_ | Full reference FASTA (path) for the reference IGV view. |
+| `--title` | `Clone Validation Run` | Report title. |
+| `--base_url` | _(blank)_ | Base URL hosting IGV assets; blank = relative paths. |
+| `--expected_identity` | `99` | Identity threshold shown in the header. |
+| `--expected_coverage` | `95` | Coverage threshold shown in the header. |
+| `--container` | `python:3.12-slim` | Public image the builder runs in. |
+| `--quarto_version` | `1.6.40` | Quarto version installed at runtime (falls back to the latest release if unavailable for the architecture). |
+
+`run --help` prints the same list. The container needs network access to fetch
+Quarto and the Python packages at runtime.
 
 ## Hosting the BAMs elsewhere (`--base-url`)
 

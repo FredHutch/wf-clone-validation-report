@@ -227,3 +227,4 @@ test-output/
 work/
 .nextflow*
 .DS_Store
+results/

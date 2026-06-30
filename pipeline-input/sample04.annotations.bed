@@ -1,0 +1,12 @@
+sample04	909	1800	TXL_EISFE	-
+sample04	1863	1982	rhaB promoter	-
+sample04	2078	2169	cat promoter	+
+sample04	2169	2985	KanR	+
+sample04	16	698	CloDF13 ori	+
+sample04	831	879	T7 terminator	-
+sample04	2199	2985	kanMX	+
+sample04	2046	2078	tonB terminator	+
+sample04	704	734	T3Te terminator	-
+sample04	14	117	RNAI	-
+sample04	2991	3089	CloDF13 ori	+
+sample04	2088	2170	PDK intron	+
